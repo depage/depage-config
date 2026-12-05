@@ -31,7 +31,7 @@ class configTest extends TestCase
      * @param mixed
      * @return void
      **/
-    public function setUp()
+    public function setUp(): void
     {
         $this->config = new \Depage\Config\Config();
         $this->testConfig = [
