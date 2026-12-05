@@ -1,6 +1,6 @@
 <?php
 /**
- * @file    framework/Config/Config.php
+ * @file    Config.php
  *
  * depage config module
  *
