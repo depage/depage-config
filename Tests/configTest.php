@@ -24,6 +24,9 @@ class ChildClassWithDefaults extends BaseClassWithDefaults
 
 class configTest extends TestCase
 {
+    protected $config;
+    protected $testConfig;
+
     // {{{ setUp()
     /**
      * @brief setUp
@@ -214,6 +217,140 @@ class configTest extends TestCase
     }
     // }}}
 
+    // {{{ resolveBaseUrl()
+    /**
+     * @brief resolveBaseUrl
+     *
+     * resolves DEPAGE_BASE for the given server variables in a separate
+     * process, since the constant can only be defined once per process
+     *
+     * @param array $server server variables to set
+     *
+     * @return string the resolved DEPAGE_BASE
+     **/
+    protected function resolveBaseUrl(array $server = [])
+    {
+        $env = [];
+        foreach ($server as $key => $value) {
+            // the variable name is a fixed identifier, only the value is data
+            $env[] = $key . "=" . escapeshellarg((string) $value);
+        }
+
+        $cmd = implode(" ", $env) . " "
+            . escapeshellarg(PHP_BINARY) . " "
+            . escapeshellarg(__DIR__ . "/baseUrl.php") . " domain.com/path/";
+
+        $output = [];
+        $exitCode = 0;
+        exec($cmd, $output, $exitCode);
+
+        $this->assertSame(0, $exitCode, "baseUrl helper failed to run: " . implode("\n", $output));
+
+        return implode("", $output);
+    }
+    // }}}
+
+    // {{{ testBaseUrlPlainHttp()
+    public function testBaseUrlPlainHttp()
+    {
+        $this->assertSame("http://domain.com", $this->resolveBaseUrl([
+            "HTTP_HOST" => "domain.com",
+            "REQUEST_URI" => "/path/",
+        ]));
+    }
+    // }}}
+    // {{{ testBaseUrlHttps()
+    public function testBaseUrlHttps()
+    {
+        $this->assertSame("https://domain.com", $this->resolveBaseUrl([
+            "HTTP_HOST" => "domain.com",
+            "REQUEST_URI" => "/path/",
+            "HTTPS" => "on",
+        ]));
+    }
+    // }}}
+    // {{{ testBaseUrlHttpsOff()
+    public function testBaseUrlHttpsOff()
+    {
+        // HTTPS=off means a plain http connection
+        $this->assertSame("http://domain.com", $this->resolveBaseUrl([
+            "HTTP_HOST" => "domain.com",
+            "REQUEST_URI" => "/path/",
+            "HTTPS" => "off",
+        ]));
+    }
+    // }}}
+    // {{{ testBaseUrlForwardedProto()
+    public function testBaseUrlForwardedProto()
+    {
+        // requests from a reverse proxy terminate tls and forward the protocol
+        $this->assertSame("https://domain.com", $this->resolveBaseUrl([
+            "HTTP_HOST" => "domain.com",
+            "REQUEST_URI" => "/path/",
+            "HTTP_X_FORWARDED_PROTO" => "https",
+        ]));
+    }
+    // }}}
+    // {{{ testBaseUrlForwardedProtoHttp()
+    public function testBaseUrlForwardedProtoHttp()
+    {
+        $this->assertSame("http://domain.com", $this->resolveBaseUrl([
+            "HTTP_HOST" => "domain.com",
+            "REQUEST_URI" => "/path/",
+            "HTTP_X_FORWARDED_PROTO" => "http",
+        ]));
+    }
+    // }}}
+    // {{{ testBaseUrlForwardedProtoIgnoredWhenHttps()
+    public function testBaseUrlForwardedProtoIgnoredWhenHttps()
+    {
+        // a direct https connection wins over a forwarded proto header
+        $this->assertSame("https://domain.com", $this->resolveBaseUrl([
+            "HTTP_HOST" => "domain.com",
+            "REQUEST_URI" => "/path/",
+            "HTTPS" => "on",
+            "HTTP_X_FORWARDED_PROTO" => "http",
+        ]));
+    }
+    // }}}
+
+    // {{{ testUrlSortingShorterFirst()
+    public function testUrlSortingShorterFirst()
+    {
+        // keys of the same length must not be reordered by the comparator,
+        // otherwise matching order depends on the internal array order
+        $config = new \Depage\Config\Config();
+        $config->setConfigForUrl([
+            "domain.com/" => [
+                'globalKeyString' => "short",
+            ],
+            "domain.com/a/" => [
+                'globalKeyString' => "long",
+            ],
+        ], "domain.com/a/");
+
+        $this->assertEquals("long", $config->globalKeyString);
+    }
+    // }}}
+    // {{{ testUrlSortingShorterPatternWins()
+    public function testUrlSortingShorterPatternWins()
+    {
+        // urls are sorted ascending by length and applied in order, so the
+        // shortest matching pattern is applied last and therefore wins
+        $config = new \Depage\Config\Config();
+        $config->setConfigForUrl([
+            "domain.com/**" => [
+                'globalKeyString' => "glob",
+            ],
+            "domain.com/path/" => [
+                'globalKeyString' => "path",
+            ],
+        ], "domain.com/path/");
+
+        $this->assertEquals("path", $config->globalKeyString);
+    }
+    // }}}
+
     // {{{ testConstructor()
     public function testConstructor()
     {
@@ -242,6 +379,58 @@ class configTest extends TestCase
         ];
         $this->config->setConfig($array);
         $this->assertEquals($array, $this->config->toArray());
+    }
+    // }}}
+
+    // {{{ testIterator()
+    public function testIterator()
+    {
+        $this->config->setConfig([
+            'key1' => "value1",
+            'key2' => "value2",
+        ]);
+
+        $keys = [];
+        $values = [];
+        foreach ($this->config as $key => $value) {
+            $keys[] = $key;
+            $values[] = $value;
+        }
+
+        $this->assertSame(["key1", "key2"], $keys);
+        $this->assertSame(["value1", "value2"], $values);
+    }
+    // }}}
+    // {{{ testIteratorMethods()
+    public function testIteratorMethods()
+    {
+        $this->config->setConfig([
+            'key1' => "value1",
+        ]);
+
+        $this->config->rewind();
+        $this->assertSame("key1", $this->config->key());
+        $this->assertSame("value1", $this->config->current());
+        $this->assertTrue($this->config->valid());
+
+        $this->config->next();
+        $this->assertFalse($this->config->valid());
+    }
+    // }}}
+    // {{{ testArrayAccess()
+    public function testArrayAccess()
+    {
+        $this->config->setConfig([
+            'key1' => "value1",
+        ]);
+
+        $this->assertTrue(isset($this->config["key1"]));
+        $this->assertFalse(isset($this->config["key2"]));
+        $this->assertSame("value1", $this->config["key1"]);
+        $this->assertNull($this->config["key2"]);
+
+        unset($this->config["key1"]);
+        $this->assertSame("value1", $this->config["key1"]);
     }
     // }}}
 

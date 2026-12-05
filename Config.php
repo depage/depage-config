@@ -71,7 +71,13 @@ class Config implements \Iterator, \ArrayAccess
         // sort that shorter urls with same beginning are tested first for a match
         // @todo change sort order to have the inherited always at the end
         usort($urls, function($a, $b) {
-            return strlen($a) > strlen($b);
+            $la = strlen($a);
+            $lb = strlen($b);
+
+            if ($la == $lb) {
+                return 0;
+            }
+            return $la > $lb ? 1 : -1;
         });
 
         // remove url-parameters before matching
@@ -94,7 +100,9 @@ class Config implements \Iterator, \ArrayAccess
         }
 
         // set protocol
-        if (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != "off") {
+        if (($_SERVER['HTTPS'] ?? "off") != "off") {
+            $protocol = "https://";
+        } elseif (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? "") == "https") {
             $protocol = "https://";
         } else {
             $protocol = "http://";
@@ -188,8 +196,7 @@ class Config implements \Iterator, \ArrayAccess
      * @return  options as object
      */
     public function getDefaultsFromClass($object) {
-        $data = array();
-        $defaults = array();
+        $defaults = [];
 
         $class = get_class($object);
         while ($class) {
@@ -268,33 +275,39 @@ class Config implements \Iterator, \ArrayAccess
     // }}}
 
     // {{{ rewind()
-    public function rewind() {
+    public function rewind(): void
+    {
         reset($this->data);
     }
     // }}}
     // {{{ current()
-    public function current() {
+    public function current(): mixed
+    {
         return current($this->data);
     }
     // }}}
     // {{{ key()
-    public function key() {
+    public function key(): int|string|null
+    {
         return key($this->data);
     }
     // }}}
     // {{{ next()
-    public function next() {
-        return next($this->data);
+    public function next(): void
+    {
+        next($this->data);
     }
     // }}}
     // {{{ valid()
-    public function valid() {
+    public function valid(): bool
+    {
         return $this->current() !== false;
     }
     // }}}
 
     // {{{ offsetSet()
-    public function offsetSet($offset, $value) {
+    public function offsetSet($offset, $value): void
+    {
         // make readonly
         if (php_sapi_name() != 'cli') {
             error_log("cannot set '$offset': config objects are read only");
@@ -302,12 +315,14 @@ class Config implements \Iterator, \ArrayAccess
     }
     // }}}
     // {{{ offsetExists()
-    public function offsetExists($offset) {
+    public function offsetExists($offset): bool
+    {
         return isset($this->data[$offset]);
     }
     // }}}
     // {{{ offsetUnset()
-    public function offsetUnset($offset) {
+    public function offsetUnset($offset): void
+    {
         // make readonly
         if (php_sapi_name() != 'cli') {
             error_log("cannot unset '$offset': config objects are read only");
@@ -315,7 +330,8 @@ class Config implements \Iterator, \ArrayAccess
     }
     // }}}
     // {{{ offsetGet()
-    public function offsetGet($offset) {
+    public function offsetGet($offset): mixed
+    {
         return isset($this->data[$offset]) ? $this->data[$offset] : null;
     }
     // }}}
