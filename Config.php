@@ -34,9 +34,16 @@ class Config implements \Iterator, \ArrayAccess
     /**
      * reads configuration from a file
      *
-     * @param   $options (array) named options for base class
+     * The file returns an array of configuration sections keyed by url. The
+     * section that matches the current url is used.
      *
-     * @return  null
+     * In the cli the url is taken from the DEPAGE_CLI_URL constant, which the
+     * caller has to define. Without it the empty url is used, which matches
+     * the sections whose pattern also matches an empty url.
+     *
+     * @param   string  $configFile   php file returning the configuration
+     *
+     * @return  void
      */
     public function readConfig($configFile) {
         $values = include $configFile;
@@ -48,7 +55,9 @@ class Config implements \Iterator, \ArrayAccess
 
         // test url against settings
         if (php_sapi_name() == 'cli') {
-            $acturl = DEPAGE_CLI_URL;
+            // an undefined constant is an Error in php 8, and a test or a
+            // script does not have to know the cli url of the cms
+            $acturl = defined('DEPAGE_CLI_URL') ? DEPAGE_CLI_URL : "";
         } else {
             $acturl = $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'];
         }

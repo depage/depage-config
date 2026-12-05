@@ -458,6 +458,46 @@ class configTest extends TestCase
         $this->assertEquals("value", $this->config->key);
     }
     // }}}
+    // {{{ testReadConfig()
+    /**
+     * @brief testReadConfig
+     *
+     * readConfig() reads the sections from a file and picks the one matching
+     * the current url. In the cli the url comes from the DEPAGE_CLI_URL
+     * constant, which the cms runner defines and which cannot be defined from
+     * within the phpunit process, so this runs in a spawned process.
+     *
+     * @return  void
+     */
+    public function testReadConfig()
+    {
+        $cases = [
+            ['domain.com/path/', 'overridden domain path'],
+            ['other.com/path/', 'overridden wildcard path'],
+            ['other.com/', 'global value'],
+            // "-" runs the script without the constant, which a test or a
+            // script that does not know the cli url of the cms has. An
+            // undefined constant is an Error in php 8.
+            ['-', 'global value'],
+        ];
+
+        foreach ($cases as [$url, $expected]) {
+            $output = [];
+            $exit = 0;
+
+            $command = sprintf(
+                'php %s %s 2>&1',
+                escapeshellarg(__DIR__ . '/readConfig.php'),
+                escapeshellarg($url),
+            );
+
+            exec($command, $output, $exit);
+
+            $this->assertSame(0, $exit, "readConfig() failed for the url '$url': " . implode("\n", $output));
+            $this->assertSame($expected, implode('', $output), "the section for '$url'");
+        }
+    }
+    // }}}
 }
 
 /* vim:set ft=php sw=4 sts=4 fdm=marker et : */
